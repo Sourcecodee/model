@@ -41,7 +41,7 @@ class DepressionDetectionModel:
             A.CoarseDropout(max_holes=8, p=0.2)
         ])
         
-        # Initialize paths (you'll need to set these)
+        # Initialize path
         self.ckplus_path = 'path/to/CK+'
         self.casme_path = 'path/to/CASME_II'
         
@@ -123,15 +123,19 @@ class DepressionDetectionModel:
         for _, row in df.iterrows():
             subject = row['Subject']
             folder = row['Filename']
-            onset = int(row['OnsetFrame'])
-            apex = int(row['ApexFrame'])
-            emotion = row['Estimated Emotion'].lower()
             
-            # Convert emotion to binary label
+            try:
+                onset = int(row['OnsetFrame'])
+                apex = int(row['ApexFrame'])
+            except ValueError:
+                print(f"Skipping row with invalid frame data: Onset='{row['OnsetFrame']}', Apex='{row['ApexFrame']}'")
+                continue
+
+            emotion = str(row['Estimated Emotion']).lower()
             label = 1 if emotion in depressive_emotions else 0
             
             # Adjust path to your frame folders
-            subject_path = os.path.join(self.casme_path, f'sub{subject:02d}', folder)
+            subject_path = os.path.join(self.casme_path, f'sub{int(subject):02d}', folder)
             if os.path.exists(subject_path):
                 img_files = sorted([f for f in os.listdir(subject_path) if f.endswith('.jpg')])
                 
@@ -313,70 +317,29 @@ class DepressionDetectionModel:
         }
     
     
-    def visualize_activations(self, sample_image):
-        """Visualize what the model is focusing on using Grad-CAM"""
-        print("Generating activation visualizations...")
-        
-        # Expand dimensions if needed
-        if len(sample_image.shape) == 2:
-            sample_image = np.expand_dims(sample_image, axis=(0, -1))
-        elif len(sample_image.shape) == 3:
-            sample_image = np.expand_dims(sample_image, axis=0)
-        
-        # Get the last convolutional layer
-        last_conv_layer = None
-        for layer in reversed(self.model.layers):
-            if isinstance(layer, layers.Conv2D):
-                last_conv_layer = layer.name
-                break
-        
-        if last_conv_layer is None:
-            print("No convolutional layer found in model")
-            return
-        
-        # Create Grad-CAM model
-        grad_model = models.Model(
-            inputs=[self.model.inputs],
-            outputs=[self.model.get_layer(last_conv_layer).output, self.model.output]
-        )
-        
-        # Compute gradient
+    def visualize_activations(self, img):
+        grad_model = tf.keras.models.Model([self.model.inputs], [self.model.get_layer(index=-3).output, self.model.output])
         with tf.GradientTape() as tape:
-            conv_outputs, predictions = grad_model(sample_image)
+            conv_outputs, predictions = grad_model(np.expand_dims(img, axis=0))
             loss = predictions[:, 0]
-        
         grads = tape.gradient(loss, conv_outputs)
         pooled_grads = tf.reduce_mean(grads, axis=(0, 1, 2))
-        
-        conv_outputs = conv_outputs[0]
-        heatmap = conv_outputs @ pooled_grads[..., tf.newaxis]
-        heatmap = tf.squeeze(heatmap)
-        heatmap = tf.maximum(heatmap, 0) / tf.math.reduce_max(heatmap)
-        heatmap = heatmap.numpy()
-        
-        # Resize heatmap to match original image
-        heatmap = cv2.resize(heatmap, (self.img_size[1], self.img_size[0]))
-        heatmap = np.uint8(255 * heatmap)
-        heatmap = cv2.applyColorMap(heatmap, cv2.COLORMAP_JET)
-        
-        # Superimpose heatmap on original image
-        sample_img_color = cv2.cvtColor(np.uint8(255 * sample_image[0].squeeze()), cv2.COLOR_GRAY2BGR)
-        superimposed_img = cv2.addWeighted(sample_img_color, 0.6, heatmap, 0.4, 0)
-        
-        # Display
-        plt.figure(figsize=(10, 5))
-        plt.subplot(1, 2, 1)
-        plt.imshow(sample_image[0].squeeze(), cmap='gray')
-        plt.title('Original Image')
-        plt.axis('off')
-        
-        plt.subplot(1, 2, 2)
-        plt.imshow(superimposed_img)
-        plt.title('Activation Heatmap')
+        conv_outputs = conv_outputs.numpy()[0]
+        pooled_grads = pooled_grads.numpy()
+        for i in range(pooled_grads.shape[-1]):
+            conv_outputs[:, :, i] *= pooled_grads[i]
+        heatmap = np.mean(conv_outputs, axis=-1)
+        heatmap = np.maximum(heatmap, 0)
+        heatmap /= np.max(heatmap) if np.max(heatmap) != 0 else 1
+
+        plt.imshow(img.squeeze(), cmap='gray')
+        plt.imshow(cv2.resize(heatmap, (self.img_size[1], self.img_size[0])), cmap='jet', alpha=0.5)
+        plt.title("Activation Heatmap")
         plt.axis('off')
         plt.show()
-        
-        return superimposed_img
+
+        prediction = self.model.predict(np.expand_dims(img, axis=0))[0][0]
+        print("Prediction:", "Depressed" if prediction > 0.5 else "Not Depressed", f"(Confidence: {prediction:.2f})")
 
 # A test to see the performance of the model
 if __name__ == "__main__":

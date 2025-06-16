@@ -1,2 +1,0 @@
-python 3.10 was used because tensorflow is not supported by other version
-tensorflow version 2.15
