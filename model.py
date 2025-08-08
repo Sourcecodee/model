@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import cv2
 import tensorflow as tf
-from tensorflow.keras import layers, models, applications, optimizers, callbacks
+from keras import layers, models, applications, optimizers, callbacks
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_curve, auc
@@ -11,6 +11,7 @@ from sklearn.utils import class_weight
 import matplotlib.pyplot as plt
 import seaborn as sns
 from tqdm import tqdm
+from sklearn.model_selection import train_test_split
 import albumentations as A
 from imblearn.over_sampling import RandomOverSampler
 
@@ -19,7 +20,7 @@ tf.get_logger().setLevel('ERROR')
 
 # A class based depression detection model
 class DepressionDetectionModel:
-    def __init__(self, img_size=(64, 64), sequence_length=10, batch_size=4, epochs=20):
+    def __init__(self, img_size=(64, 64), sequence_length=10, batch_size=4, epochs=1):
         self.img_size = img_size
         self.sequence_length = sequence_length
         self.batch_size = batch_size
@@ -124,7 +125,6 @@ class DepressionDetectionModel:
         self.visualize_class_distribution(labels)
 
         # Split into train/test (test set remains untouched)
-        from sklearn.model_selection import train_test_split
         X_train, X_test, y_train, y_test, sources_train, sources_test = train_test_split(
             sequences, labels, sources, test_size=0.2, stratify=labels, random_state=42
         )
