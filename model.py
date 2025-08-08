@@ -20,7 +20,7 @@ tf.get_logger().setLevel('ERROR')
 
 # A class based depression detection model
 class DepressionDetectionModel:
-    def __init__(self, img_size=(64, 64), sequence_length=10, batch_size=4, epochs=1):
+    def __init__(self, img_size=(64, 64), sequence_length=10, batch_size=4, epochs=2):
         self.img_size = img_size
         self.sequence_length = sequence_length
         self.batch_size = batch_size
